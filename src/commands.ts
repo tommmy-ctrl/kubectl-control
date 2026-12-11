@@ -52,6 +52,7 @@ export function registerCommands(
             item.profile.group,
             item.profile.shell,
             item.profile.promptColor,
+            item.profile.activeContext,
         );
         await vscode.commands.executeCommand('kubectl-control.connectionsView.focus');
     });

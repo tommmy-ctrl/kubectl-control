@@ -11,6 +11,12 @@ published on the Marketplace's own Pre-Release channel (tag `vX.Y.Z-pre`, opt-in
 
 ## [1.6.4] – 2026-11-16 — Dependency updates (beta)
 
+### Added
+- The connection form can disable TLS server certificate verification for the selected
+  cluster. This is insecure and also affects other contexts using that cluster. Existing
+  CA settings are kept in a kubeconfig extension and restored when the option is disabled.
+  Changing the option re-serializes the kubeconfig and removes YAML comments.
+
 Includes everything from 1.6.3. No functional changes.
 
 ### Changed
