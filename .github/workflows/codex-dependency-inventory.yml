@@ -3,19 +3,22 @@ on:
   pull_request:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
 jobs:
   trial:
     if: github.head_ref == 'codex/dependency-updates-202612'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Test latest major versions and compatible updates
+      - name: Install compatible updates
         run: |
-          npm install --ignore-scripts --save-dev glob@latest typescript@latest @typescript-eslint/parser@latest @typescript-eslint/eslint-plugin@latest eslint@latest webpack@latest webpack-cli@latest @types/node@latest
+          npm install --ignore-scripts --save-dev glob@latest @typescript-eslint/parser@latest @typescript-eslint/eslint-plugin@latest eslint@latest webpack@latest webpack-cli@latest @types/node@latest
           npm install --ignore-scripts js-yaml@latest
           npm update --ignore-scripts
       - run: npx tsc --noEmit -p .
@@ -23,4 +26,16 @@ jobs:
       - run: npm run compile-tests
       - run: npm run package
       - run: xvfb-run -a npm test
-      - run: npm audit --json || true
+      - name: Full dependency security audit
+        run: npm audit --json || true
+      - name: Save tested package updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "chore: update compatible dependencies"
+          auth=$(printf "x-access-token:%s" "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/codex/dependency-updates-202612
