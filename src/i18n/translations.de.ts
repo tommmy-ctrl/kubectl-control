@@ -4,6 +4,9 @@
  * Used by t() in ../i18n.ts and wt() in ../webviews/templates.ts.
  */
 export const de: Record<string, string> = {
+    'Bypass proxy for this cluster': 'Proxy für diesen Cluster umgehen',
+    'Connect directly to this cluster server. Other contexts using this cluster share this setting.': 'Direkt mit diesem Cluster-Server verbinden. Andere Kontexte desselben Clusters übernehmen diese Einstellung.',
+    'Could not update proxy settings: {0}': 'Proxy-Einstellungen konnten nicht geändert werden: {0}',
     'Skip server certificate verification': 'Serverzertifikat nicht überprüfen',
     'Insecure: the server identity will not be verified. Applies to the selected cluster and all contexts that use it.': 'Unsicher: Die Identität des Servers wird nicht überprüft. Gilt für den ausgewählten Cluster und alle Kontexte, die ihn verwenden.',
     'Could not update TLS settings: {0}': 'TLS-Einstellungen konnten nicht geändert werden: {0}',

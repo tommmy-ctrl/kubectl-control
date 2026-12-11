@@ -5,6 +5,7 @@ import { log } from './logger';
 import { t } from './i18n';
 import { ensureTempDir, tempKubeconfigPath, cleanupOrphanedTempFiles } from './kubectlExec';
 import { assertKubeconfigAllowed, ensureClusterExecTrusted } from './execTrust';
+import { proxyBypassEnv } from './kubeconfigParser';
 
 // On Windows, prefer Git Bash if present; fall back to undefined (VS Code default shell) so the terminal still opens.
 function resolveShellPath(shell: ShellType): string | undefined {
@@ -352,6 +353,7 @@ export class TerminalManager implements vscode.Disposable {
                 name,
                 shellPath,
                 env: {
+                    ...proxyBypassEnv(profile.kubeconfigData, profile.activeContext),
                     // eslint-disable-next-line @typescript-eslint/naming-convention
                     KUBECONFIG: kubeconfigPath,
                 },

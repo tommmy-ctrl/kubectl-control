@@ -5,6 +5,7 @@ import { spawn, execFile } from 'node:child_process';
 import { v4 as uuidv4 } from 'uuid';
 import { assertKubeconfigAllowed } from './execTrust';
 import { isPrivateOwnDir, ownsDir } from './mcp/shared';
+import { proxyBypassEnv } from './kubeconfigParser';
 
 /** Kill `child` and everything it started (credential plugins such as aws / gke-gcloud-auth-plugin). */
 function killTree(child: ReturnType<typeof spawn>): void {
@@ -240,7 +241,7 @@ export async function execWithKubeconfig(
         cmdArgs.push(...args);
 
         const { stdout, stderr } = await execFileTree(binary, cmdArgs, {
-            env: { ...process.env, KUBECONFIG: tempFile },
+            env: { ...process.env, ...proxyBypassEnv(kubeconfigData, context), KUBECONFIG: tempFile },
             timeout: timeoutMs,
             maxBuffer: MAX_OUTPUT_BYTES,
         });

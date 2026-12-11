@@ -9,6 +9,12 @@ with `Z ≥ 1` and promote to the next unused `X.Y.0`, never to their own number
 published on the Marketplace's own Pre-Release channel (tag `vX.Y.Z-pre`, opt-in via
 "Switch to Pre-Release Version") — those entries say so explicitly.
 
+## [Unreleased]
+
+### Added
+- Per-cluster proxy bypass for extension-managed commands and terminals; explicit proxy
+  URLs are restored when disabled. Switching the option re-serializes kubeconfig YAML.
+
 ## [1.7.0] – 2026-12-11
 
 This release includes the 1.6.1–1.6.4 beta changes.

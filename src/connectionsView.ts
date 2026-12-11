@@ -3,7 +3,7 @@ import * as nodeCrypto from 'node:crypto';
 import { ClusterStore, ShellType } from './store';
 import { LockService } from './lockService';
 import { importFile, promptSetPassword, handleImportFromKubeconfig } from './setup';
-import { parseKubeconfig, getActiveNamespace, setSkipTlsForContext } from './kubeconfigParser';
+import { parseKubeconfig, getActiveNamespace, setSkipTlsForContext, setSkipProxyForContext } from './kubeconfigParser';
 import { execWithKubeconfig } from './kubectlExec';
 import { log } from './logger';
 import { welcomeHtml, lockHtml, formHtml } from './webviews/templates';
@@ -168,6 +168,10 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
             try { kubeconfigData = setSkipTlsForContext(kubeconfigData, ctx, msg.skipTlsVerify === 'true'); }
             catch (e) { void vscode.window.showErrorMessage(t('Could not update TLS settings: {0}', String(e))); return; }
         }
+        if (msg.proxyChanged) {
+            try { kubeconfigData = setSkipProxyForContext(kubeconfigData, ctx, msg.skipProxy === 'true'); }
+            catch (e) { void vscode.window.showErrorMessage(t('Could not update proxy settings: {0}', String(e))); return; }
+        }
         // SECURITY: the connection test runs kubectl → show any credential plugin first.
         const trust = await confirmKubeconfigExec(name, kubeconfigData);
         if (!trust.ok) { return; }
@@ -210,6 +214,10 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
         if (msg.tlsChanged) {
             try { kubeconfigData = setSkipTlsForContext(kubeconfigData, ctx, msg.skipTlsVerify === 'true'); }
             catch (e) { void vscode.window.showErrorMessage(t('Could not update TLS settings: {0}', String(e))); return; }
+        }
+        if (msg.proxyChanged) {
+            try { kubeconfigData = setSkipProxyForContext(kubeconfigData, ctx, msg.skipProxy === 'true'); }
+            catch (e) { void vscode.window.showErrorMessage(t('Could not update proxy settings: {0}', String(e))); return; }
         }
         // SECURITY: the connection test runs kubectl → show any credential plugin first.
         const trust = await confirmKubeconfigExec(name, kubeconfigData);
