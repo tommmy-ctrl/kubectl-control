@@ -9,9 +9,34 @@ with `Z ≥ 1` and promote to the next unused `X.Y.0`, never to their own number
 published on the Marketplace's own Pre-Release channel (tag `vX.Y.Z-pre`, opt-in via
 "Switch to Pre-Release Version") — those entries say so explicitly.
 
+## [1.7.0] – 2026-12-11
+
+This release includes the 1.6.1–1.6.4 beta changes.
+
+### Added
+- Optionally skip TLS server certificate verification for a selected cluster. This is
+  insecure and affects all contexts using that cluster. CA settings are saved for
+  restoration; changing this option re-serializes YAML and removes comments.
+- Open a cluster-scoped AI terminal for Claude Code or Codex, and optionally enable
+  MCP agent access with approval prompts for changes and protection for production clusters.
+
+### Changed
+- Improved Remote-SSH responsiveness, cluster status refreshes and credential plugin
+  timeout cleanup; connection edits only retest when connection settings change.
+- Updated dependencies and GitHub Actions, including Node.js 22 for CI and azure/login v3.
+
+### Fixed
+- Corrected the prompt-colour layout and the new-terminal icon in the connection list.
+
 ## [1.6.4] – 2026-11-16 — Dependency updates (beta)
 
-Includes everything from 1.6.3. No functional changes.
+### Added
+- The connection form can disable TLS server certificate verification for the selected
+  cluster. This is insecure and also affects other contexts using that cluster. Existing
+  CA settings are kept in a kubeconfig extension and restored when the option is disabled.
+  Changing the option re-serializes the kubeconfig and removes YAML comments.
+
+Includes everything from 1.6.3.
 
 ### Changed
 - **Runtime dependencies:** `js-yaml` 5.5.0, `uuid` 14.0.3.

@@ -3,7 +3,7 @@ import * as nodeCrypto from 'node:crypto';
 import { ClusterStore, ShellType } from './store';
 import { LockService } from './lockService';
 import { importFile, promptSetPassword, handleImportFromKubeconfig } from './setup';
-import { parseKubeconfig, getActiveNamespace } from './kubeconfigParser';
+import { parseKubeconfig, getActiveNamespace, setSkipTlsForContext } from './kubeconfigParser';
 import { execWithKubeconfig } from './kubectlExec';
 import { log } from './logger';
 import { welcomeHtml, lockHtml, formHtml } from './webviews/templates';
@@ -156,14 +156,18 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
 
     private async addCluster(msg: Record<string, string>): Promise<void> {
         const name = (msg.name ?? '').trim();
-        const kubeconfigData = (msg.kubeconfigData ?? '').trim();
+        let kubeconfigData = (msg.kubeconfigData ?? '').trim();
         if (!name || !kubeconfigData) {
             vscode.window.showWarningMessage(t('Name and kubeconfig must not be empty.'));
             return;
         }
         const parsed = parseKubeconfig(kubeconfigData);
-        const namespace = getActiveNamespace(parsed);
         const ctx = msg.activeContext || parsed.currentContext || undefined;
+        const namespace = getActiveNamespace({ ...parsed, currentContext: ctx || '' });
+        if (msg.tlsChanged) {
+            try { kubeconfigData = setSkipTlsForContext(kubeconfigData, ctx, msg.skipTlsVerify === 'true'); }
+            catch (e) { void vscode.window.showErrorMessage(t('Could not update TLS settings: {0}', String(e))); return; }
+        }
         // SECURITY: the connection test runs kubectl → show any credential plugin first.
         const trust = await confirmKubeconfigExec(name, kubeconfigData);
         if (!trust.ok) { return; }
@@ -195,14 +199,18 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
 
     private async updateCluster(msg: Record<string, string>): Promise<void> {
         const name = (msg.name ?? '').trim();
-        const kubeconfigData = (msg.kubeconfigData ?? '').trim();
+        let kubeconfigData = (msg.kubeconfigData ?? '').trim();
         if (!name || !kubeconfigData) {
             vscode.window.showWarningMessage(t('Name and kubeconfig must not be empty.'));
             return;
         }
         const parsed = parseKubeconfig(kubeconfigData);
-        const namespace = getActiveNamespace(parsed);
         const ctx = msg.activeContext || parsed.currentContext || undefined;
+        const namespace = getActiveNamespace({ ...parsed, currentContext: ctx || '' });
+        if (msg.tlsChanged) {
+            try { kubeconfigData = setSkipTlsForContext(kubeconfigData, ctx, msg.skipTlsVerify === 'true'); }
+            catch (e) { void vscode.window.showErrorMessage(t('Could not update TLS settings: {0}', String(e))); return; }
+        }
         // SECURITY: the connection test runs kubectl → show any credential plugin first.
         const trust = await confirmKubeconfigExec(name, kubeconfigData);
         if (!trust.ok) { return; }
@@ -240,7 +248,7 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
 
     private async handleParseKubeconfig(yaml: string): Promise<void> {
         const result = parseKubeconfig(yaml ?? '');
-        void this.view?.webview.postMessage({ command: 'kubeconfigParsed', result });
+        void this.view?.webview.postMessage({ command: 'kubeconfigParsed', result, yaml });
     }
 
     private async handleLoadKubeconfigFile(): Promise<void> {
@@ -261,9 +269,9 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
-    public prefillEdit(id: string, name: string, kubeconfigData: string, group?: string, shell?: string, promptColor?: string): void {
+    public prefillEdit(id: string, name: string, kubeconfigData: string, group?: string, shell?: string, promptColor?: string, activeContext?: string): void {
         if (!this.view) { return; }
-        void this.view.webview.postMessage({ command: 'prefillEdit', id, name, kubeconfigData, group, shell, promptColor });
+        void this.view.webview.postMessage({ command: 'prefillEdit', id, name, kubeconfigData, group, shell, promptColor, activeContext });
     }
 
     // ── HTML ────────────────────────────────────────────────────────────────

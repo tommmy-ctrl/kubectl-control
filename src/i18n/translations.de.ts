@@ -4,6 +4,9 @@
  * Used by t() in ../i18n.ts and wt() in ../webviews/templates.ts.
  */
 export const de: Record<string, string> = {
+    'Skip server certificate verification': 'Serverzertifikat nicht überprüfen',
+    'Insecure: the server identity will not be verified. Applies to the selected cluster and all contexts that use it.': 'Unsicher: Die Identität des Servers wird nicht überprüft. Gilt für den ausgewählten Cluster und alle Kontexte, die ihn verwenden.',
+    'Could not update TLS settings: {0}': 'TLS-Einstellungen konnten nicht geändert werden: {0}',
     // ── commands.ts ──────────────────────────────────────────────────────────
     'Kubectl Control is locked. Please unlock first.': 'Kubectl Control ist gesperrt. Bitte zuerst entsperren.',
     'Delete': 'Löschen',
