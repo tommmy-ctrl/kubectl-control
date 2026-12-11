@@ -9,6 +9,96 @@ with `Z ≥ 1` and promote to the next unused `X.Y.0`, never to their own number
 published on the Marketplace's own Pre-Release channel (tag `vX.Y.Z-pre`, opt-in via
 "Switch to Pre-Release Version") — those entries say so explicitly.
 
+## [1.7.0] – 2026-12-11
+
+This release includes the 1.6.1–1.6.4 beta changes.
+
+### Added
+- Optionally skip TLS server certificate verification for a selected cluster. This is
+  insecure and affects all contexts using that cluster. CA settings are saved for
+  restoration; changing this option re-serializes YAML and removes comments.
+- Open a cluster-scoped AI terminal for Claude Code or Codex, and optionally enable
+  MCP agent access with approval prompts for changes and protection for production clusters.
+
+### Changed
+- Improved Remote-SSH responsiveness, cluster status refreshes and credential plugin
+  timeout cleanup; connection edits only retest when connection settings change.
+- Updated dependencies and GitHub Actions, including Node.js 22 for CI and azure/login v3.
+
+### Fixed
+- Corrected the prompt-colour layout and the new-terminal icon in the connection list.
+
+## [1.6.4] – 2026-11-16 — Dependency updates (beta)
+
+### Added
+- The connection form can disable TLS server certificate verification for the selected
+  cluster. This is insecure and also affects other contexts using that cluster. Existing
+  CA settings are kept in a kubeconfig extension and restored when the option is disabled.
+  Changing the option re-serializes the kubeconfig and removes YAML comments.
+
+Includes everything from 1.6.3.
+
+### Changed
+- **Runtime dependencies:** `js-yaml` 5.5.0, `uuid` 14.0.3.
+- **Build/test tooling:** `@types/node` 26.6.6, `@typescript-eslint/*` 8.72.2, `eslint` 10.15.0,
+  `glob` 14.0.6, `mocha` 12.0.3, `webpack` 5.112.2, `webpack-cli` 7.3.1; transitive updates
+  (incl. `fast-uri` 3.1.9, `brace-expansion`) via the lockfile.
+- **CI:** workflows now run on Node.js 22 (Node 20 is end-of-life and `webpack-cli` 7.3 /
+  `@vscode/test-electron` 3.1 require Node 22); `azure/login` action v3.
+
+## [1.6.3] – 2026-10-08 — AI terminals and AI agent access (beta)
+
+Includes the UI fixes of 1.6.2 (prompt-colour row, "new terminal" icon).
+
+### Added
+- **AI terminal** (`Kubectl Control: Open AI Terminal (Claude / Codex)`, connection context menu):
+  opens the normal isolated cluster terminal (own `KUBECONFIG`, context, prompt, production
+  warning) and starts Claude Code or Codex in it, so the AI only sees that one cluster. The
+  default launch commands keep the tools in their "ask before acting" mode; commands that switch
+  approvals off, contain shell syntax or do not start `claude`/`codex` are refused. Settings:
+  `kubectl-control.ai.claudeCommand` / `codexCommand` (machine scope, never from a workspace).
+- **AI agent access over MCP** (opt-in, `kubectl-control.mcp.enabled`, set up with
+  `Kubectl Control: Set Up AI Agent Access (MCP)`): Claude Code and Codex can list your connections,
+  run read-only `kubectl` commands and open terminals. Changing commands (apply, delete, scale,
+  patch, label, annotate, cordon, rollout restart …) always need a confirmation dialog in VS Code;
+  production connections additionally ask before the first read. Secrets, `exec`, `cp`,
+  `port-forward`, watch/follow, `-f`, credential/server flags and `--all` for changes are refused.
+  Credentials never leave VS Code.
+
+### Security
+- Socket, token and discovery file live in a per-user directory that is verified to be owned by you
+  and closed to others (`$XDG_RUNTIME_DIR`, else the temp directory); the same check now guards the
+  temp kubeconfig directory, so another local user cannot pre-create it on a shared host.
+
+## [1.6.2] – 2026-10-08 — UI fixes (beta)
+
+### Fixed
+- **"Color the prompt"** in the connection form no longer wraps into three lines in a narrow sidebar.
+- **"Open New Terminal"** inline button on a connection now has an icon (`$(add)`); the previous
+  codicon name did not exist, so the button showed no symbol.
+
+## [1.6.1] – 2026-10-06 — Remote-SSH performance (beta)
+
+### Fixed
+- **Credential plugins left running after a timeout:** a timed-out `kubectl`/`helm` call now
+  kills the whole process tree (`aws eks get-token`, `gke-gcloud-auth-plugin`, `kubelogin` …),
+  not just `kubectl`. Unreachable clusters no longer pile up orphan processes on the remote host.
+- **Extension host blocked by encryption:** export, encrypted import and GitHub Sync derived their
+  key with synchronous PBKDF2 (0.3–1.5 s freeze on a remote host); it now runs on the thread pool.
+- **Terminal open/focus no longer re-writes all kubeconfigs:** the "last used" stamp is applied in
+  memory and persisted in one delayed write that does not trigger a GitHub Sync push.
+- **Status checks:** the connection list repaints only when a status actually changes (coalesced),
+  the start-up check is delayed with jitter and only runs in the focused window, "auth whoami
+  unsupported" is remembered across reloads, and repeated failures are logged only every 10th time.
+- Lock state is cached (invalidated when another window changes it) instead of one SecretStorage
+  round trip per tree refresh; the connection list refreshes are debounced.
+
+### Changed
+- Editing a connection only re-tests it when the kubeconfig or context changed, and shows progress while testing.
+- At most 5 concurrent port-forwards and 5 live log streams (each keeps tunnel traffic going under
+  Remote-SSH); port-forward "Handling connection" lines are no longer logged.
+- The connections sidebar keeps its context while hidden instead of re-sending its HTML.
+
 ## [1.5.0] – 2026-09-29
 
 First stable release since 1.3.3. It collects the dev rounds 1.4.0 – 1.4.12 (details in their

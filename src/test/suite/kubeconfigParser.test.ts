@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { parseKubeconfig, getActiveNamespace } from '../../kubeconfigParser';
+import { parseKubeconfig, getActiveNamespace, setSkipTlsForContext } from '../../kubeconfigParser';
+import * as yaml from 'js-yaml';
 
 const VALID_SINGLE = `
 apiVersion: v1
@@ -48,6 +49,22 @@ contexts:
 `;
 
 suite('kubeconfigParser', () => {
+    test('TLS toggle affects only the selected cluster and restores its CA', () => {
+        const config = `${VALID_MULTI}\nclusters:\n- name: dev\n  cluster:\n    server: https://dev\n    certificate-authority-data: Y2E=\n- name: prod\n  cluster:\n    server: https://prod\n    certificate-authority: /ca.pem\n`;
+        const insecure = setSkipTlsForContext(config, 'dev-cluster', true);
+        const doc = yaml.load(insecure) as any;
+        assert.strictEqual(doc.clusters[0].cluster['insecure-skip-tls-verify'], true);
+        assert.strictEqual(doc.clusters[0].cluster['certificate-authority-data'], undefined);
+        assert.strictEqual(doc.clusters[1].cluster['certificate-authority'], '/ca.pem');
+        assert.strictEqual(parseKubeconfig(insecure).contexts[0].skipTlsVerify, true);
+        const restored = yaml.load(setSkipTlsForContext(insecure, 'dev-cluster', false)) as any;
+        assert.strictEqual(restored.clusters[0].cluster['certificate-authority-data'], 'Y2E=');
+        assert.strictEqual(restored.clusters[0].cluster['insecure-skip-tls-verify'], undefined);
+    });
+
+    test('TLS toggle rejects an unknown context', () => {
+        assert.throws(() => setSkipTlsForContext(VALID_MULTI, 'missing', true));
+    });
     test('empty input returns valid:false with English error', () => {
         const r = parseKubeconfig('   ');
         assert.strictEqual(r.valid, false);

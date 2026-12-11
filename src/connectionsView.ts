@@ -3,7 +3,7 @@ import * as nodeCrypto from 'node:crypto';
 import { ClusterStore, ShellType } from './store';
 import { LockService } from './lockService';
 import { importFile, promptSetPassword, handleImportFromKubeconfig } from './setup';
-import { parseKubeconfig, getActiveNamespace } from './kubeconfigParser';
+import { parseKubeconfig, getActiveNamespace, setSkipTlsForContext } from './kubeconfigParser';
 import { execWithKubeconfig } from './kubectlExec';
 import { log } from './logger';
 import { welcomeHtml, lockHtml, formHtml } from './webviews/templates';
@@ -139,24 +139,35 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
 
     /** Quick best-effort connectivity check. Returns null on success, or an error message. */
     private async testConnection(kubeconfigData: string, context: string | undefined): Promise<string | null> {
-        try {
-            await execWithKubeconfig(kubeconfigData, context, ['cluster-info', '--request-timeout=3s'], 5000);
-            return null;
-        } catch (e) {
-            return e instanceof Error ? e.message : String(e);
-        }
+        // The check can take several seconds (credential plugin + request timeout) — show progress
+        // instead of leaving the form looking frozen.
+        return vscode.window.withProgress(
+            { location: vscode.ProgressLocation.Notification, title: t('Testing connection…') },
+            async () => {
+                try {
+                    await execWithKubeconfig(kubeconfigData, context, ['cluster-info', '--request-timeout=3s'], 5000);
+                    return null;
+                } catch (e) {
+                    return e instanceof Error ? e.message : String(e);
+                }
+            },
+        );
     }
 
     private async addCluster(msg: Record<string, string>): Promise<void> {
         const name = (msg.name ?? '').trim();
-        const kubeconfigData = (msg.kubeconfigData ?? '').trim();
+        let kubeconfigData = (msg.kubeconfigData ?? '').trim();
         if (!name || !kubeconfigData) {
             vscode.window.showWarningMessage(t('Name and kubeconfig must not be empty.'));
             return;
         }
         const parsed = parseKubeconfig(kubeconfigData);
-        const namespace = getActiveNamespace(parsed);
         const ctx = msg.activeContext || parsed.currentContext || undefined;
+        const namespace = getActiveNamespace({ ...parsed, currentContext: ctx || '' });
+        if (msg.tlsChanged) {
+            try { kubeconfigData = setSkipTlsForContext(kubeconfigData, ctx, msg.skipTlsVerify === 'true'); }
+            catch (e) { void vscode.window.showErrorMessage(t('Could not update TLS settings: {0}', String(e))); return; }
+        }
         // SECURITY: the connection test runs kubectl → show any credential plugin first.
         const trust = await confirmKubeconfigExec(name, kubeconfigData);
         if (!trust.ok) { return; }
@@ -188,18 +199,28 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
 
     private async updateCluster(msg: Record<string, string>): Promise<void> {
         const name = (msg.name ?? '').trim();
-        const kubeconfigData = (msg.kubeconfigData ?? '').trim();
+        let kubeconfigData = (msg.kubeconfigData ?? '').trim();
         if (!name || !kubeconfigData) {
             vscode.window.showWarningMessage(t('Name and kubeconfig must not be empty.'));
             return;
         }
         const parsed = parseKubeconfig(kubeconfigData);
-        const namespace = getActiveNamespace(parsed);
         const ctx = msg.activeContext || parsed.currentContext || undefined;
+        const namespace = getActiveNamespace({ ...parsed, currentContext: ctx || '' });
+        if (msg.tlsChanged) {
+            try { kubeconfigData = setSkipTlsForContext(kubeconfigData, ctx, msg.skipTlsVerify === 'true'); }
+            catch (e) { void vscode.window.showErrorMessage(t('Could not update TLS settings: {0}', String(e))); return; }
+        }
         // SECURITY: the connection test runs kubectl → show any credential plugin first.
         const trust = await confirmKubeconfigExec(name, kubeconfigData);
         if (!trust.ok) { return; }
-        const err = await this.testConnection(kubeconfigData, ctx);
+        // Renaming / regrouping / recolouring does not change how kubectl connects — only
+        // re-test when the kubeconfig or the context actually changed.
+        const existing = (await this.store.getClusters()).find(c => c.id === msg.id);
+        const connectionChanged = !existing
+            || existing.kubeconfigData.trim() !== kubeconfigData
+            || (existing.activeContext ?? undefined) !== ctx;
+        const err = connectionChanged ? await this.testConnection(kubeconfigData, ctx) : null;
         if (err !== null) {
             const btnSave = t('Save anyway');
             const choice = await vscode.window.showWarningMessage(
@@ -227,7 +248,7 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
 
     private async handleParseKubeconfig(yaml: string): Promise<void> {
         const result = parseKubeconfig(yaml ?? '');
-        void this.view?.webview.postMessage({ command: 'kubeconfigParsed', result });
+        void this.view?.webview.postMessage({ command: 'kubeconfigParsed', result, yaml });
     }
 
     private async handleLoadKubeconfigFile(): Promise<void> {
@@ -248,9 +269,9 @@ export class ConnectionsViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
-    public prefillEdit(id: string, name: string, kubeconfigData: string, group?: string, shell?: string, promptColor?: string): void {
+    public prefillEdit(id: string, name: string, kubeconfigData: string, group?: string, shell?: string, promptColor?: string, activeContext?: string): void {
         if (!this.view) { return; }
-        void this.view.webview.postMessage({ command: 'prefillEdit', id, name, kubeconfigData, group, shell, promptColor });
+        void this.view.webview.postMessage({ command: 'prefillEdit', id, name, kubeconfigData, group, shell, promptColor, activeContext });
     }
 
     // ── HTML ────────────────────────────────────────────────────────────────

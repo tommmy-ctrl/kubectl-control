@@ -518,12 +518,14 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
         .btn-row { display: flex; gap: 7px; margin-top: 2px; }
         .btn-row .btn-primary { flex: 1; }
         #contextGroup { display: none; }
-        .prompt-color-row { display: flex; align-items: center; gap: 12px; }
+        .prompt-color-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
         .checkbox-inline {
-            display: flex; align-items: center; gap: 7px; cursor: pointer;
+            display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
             font-size: 0.85rem; color: var(--vscode-foreground); user-select: none;
+            white-space: nowrap;
         }
-        .checkbox-inline input { cursor: pointer; margin: 0; }
+        /* a global "input { width: 100% }" would stretch the checkbox and squeeze the label */
+        .checkbox-inline input { cursor: pointer; margin: 0; width: auto; flex: 0 0 auto; }
         #promptColor {
             width: 46px; height: 28px; padding: 2px; flex: 0 0 auto;
             border: 1px solid var(--vscode-input-border, rgba(255,255,255,0.12));
@@ -598,6 +600,11 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
             <span class="field-hint" id="namespaceHint"></span>
         </div>
 
+        <div class="field-group">
+            <label class="checkbox-inline"><input type="checkbox" id="skipTlsVerify" disabled><span>${wt(lang, 'Skip server certificate verification')}</span></label>
+            <span class="field-hint">${wt(lang, 'Insecure: the server identity will not be verified. Applies to the selected cluster and all contexts that use it.')}</span>
+        </div>
+
         <div class="btn-row">
             <button type="submit" class="btn-primary" id="submitBtn">${wt(lang, 'Save Connection')}</button>
             <button type="button" class="btn-ghost" id="cancelBtn" style="display:none">${wt(lang, 'Cancel')}</button>
@@ -618,6 +625,7 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
         const promptColor  = document.getElementById('promptColor');
         const contextGroup = document.getElementById('contextGroup');
         const contextSelect= document.getElementById('contextSelect');
+        const skipTlsVerify = document.getElementById('skipTlsVerify');
         const namespaceHint= document.getElementById('namespaceHint');
         const validationMsg= document.getElementById('validationMsg');
         const submitBtn    = document.getElementById('submitBtn');
@@ -628,6 +636,8 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
 
         let parseTimer = null;
         let contexts = [];
+        let tlsChanged = false;
+        let preferredContext = '';
 
         // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -661,7 +671,10 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
         function updateNamespaceHint() {
             const selected = contexts.find(c => c.name === contextSelect.value);
             namespaceHint.textContent = selected ? ${JSON.stringify(nsPrefix)} + (selected.namespace || ${JSON.stringify(wt(lang, 'default'))}) : '';
+            skipTlsVerify.checked = !!selected?.skipTlsVerify;
+            tlsChanged = false;
         }
+        skipTlsVerify.addEventListener('change', () => { tlsChanged = true; });
 
         // ── Prompt colour toggle ─────────────────────────────────────────────
 
@@ -673,6 +686,8 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
 
         function scheduleParseKubeconfig() {
             clearTimeout(parseTimer);
+            skipTlsVerify.disabled = true;
+            tlsChanged = false;
             parseTimer = setTimeout(() => {
                 const yaml = kubeconfigEl.value.trim();
                 if (yaml) { vscode.postMessage({ command: 'parseKubeconfig', yaml }); }
@@ -692,7 +707,8 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
 
         // ── Edit mode ────────────────────────────────────────────────────────
 
-        function enterEditMode(id, name, config, group, shell, promptColorValue) {
+        function enterEditMode(id, name, config, group, shell, promptColorValue, activeContext) {
+            preferredContext = activeContext || '';
             editId.value = id;
             clusterName.value = name;
             kubeconfigEl.value = config;
@@ -724,6 +740,8 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
             editBadge.style.display = 'none';
             showValidation('', '');
             contextGroup.style.display = 'none';
+            skipTlsVerify.checked = false; tlsChanged = false;
+            skipTlsVerify.disabled = true; preferredContext = ''; contexts = []; contextSelect.innerHTML = '';
         }
 
         // ── Form submit ──────────────────────────────────────────────────────
@@ -740,6 +758,8 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
                 shell:         shellSelect.value,
                 activeContext: contextSelect.value || '',
                 promptColor:   promptColorEnabled.checked ? promptColor.value : '',
+                tlsChanged:    tlsChanged ? 'true' : '',
+                skipTlsVerify: String(skipTlsVerify.checked),
             };
             vscode.postMessage(editId.value
                 ? { command: 'updateCluster', id: editId.value, ...payload }
@@ -753,9 +773,10 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
         window.addEventListener('message', event => {
             const msg = event.data;
             if (msg.command === 'prefillEdit') {
-                enterEditMode(msg.id, msg.name, msg.kubeconfigData, msg.group, msg.shell, msg.promptColor);
+                enterEditMode(msg.id, msg.name, msg.kubeconfigData, msg.group, msg.shell, msg.promptColor, msg.activeContext);
             }
             if (msg.command === 'kubeconfigParsed') {
+                if (msg.yaml !== kubeconfigEl.value.trim()) { return; }
                 const r = msg.result;
                 if (!r.valid) {
                     showValidation('error', r.error ?? ${JSON.stringify(wt(lang, 'Invalid kubeconfig'))});
@@ -763,7 +784,9 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
                 } else {
                     const ctxCount = r.contexts.length;
                     showValidation('ok', ${JSON.stringify(ctxPrefix)} + ctxCount + ${JSON.stringify(ctxMid)} + (ctxCount !== 1 ? 's' : '') + ${JSON.stringify(ctxSuffix)});
-                    updateContextSelect(r.contexts, r.currentContext);
+                    updateContextSelect(r.contexts, preferredContext || r.currentContext);
+                    preferredContext = '';
+                    skipTlsVerify.disabled = r.contexts.length === 0;
                 }
             }
             if (msg.command === 'kubeconfigFileLoaded') {
