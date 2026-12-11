@@ -16,18 +16,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Install compatible updates
+      - name: Test fixes for Mocha transitive vulnerabilities
         run: |
-          npm install --ignore-scripts --save-dev glob@latest @typescript-eslint/parser@latest @typescript-eslint/eslint-plugin@latest eslint@latest webpack@latest webpack-cli@latest @types/node@latest
-          npm install --ignore-scripts js-yaml@latest
-          npm update --ignore-scripts
+          npm pkg set 'overrides.mocha.glob=^14.0.9' 'overrides.mocha.minimatch=^11.0.12'
+          npm install --ignore-scripts
       - run: npx tsc --noEmit -p .
       - run: npm run lint
       - run: npm run compile-tests
       - run: npm run package
       - run: xvfb-run -a npm test
       - name: Full dependency security audit
-        run: npm audit --json || true
+        run: npm audit --audit-level=moderate
       - name: Save tested package updates
         env:
           GH_TOKEN: ${{ github.token }}
