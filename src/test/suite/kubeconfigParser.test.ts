@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { parseKubeconfig, getActiveNamespace, setSkipTlsForContext } from '../../kubeconfigParser';
+import { parseKubeconfig, getActiveNamespace, setSkipTlsForContext, setSkipProxyForContext, proxyBypassEnv } from '../../kubeconfigParser';
 import * as yaml from 'js-yaml';
 
 const VALID_SINGLE = `
@@ -49,6 +49,32 @@ contexts:
 `;
 
 suite('kubeconfigParser', () => {
+    test('proxy bypass targets the selected cluster and restores its explicit proxy', () => {
+        const config = `${VALID_MULTI}\nclusters:\n- name: dev\n  cluster:\n    server: https://dev.example:6443\n    proxy-url: http://proxy.example:3128\n- name: prod\n  cluster:\n    server: https://prod.example\n    proxy-url: http://prod-proxy:3128\n`;
+        const bypass = setSkipProxyForContext(config, 'dev-cluster', true);
+        const doc = yaml.load(bypass) as any;
+        assert.strictEqual(doc.clusters[0].cluster['proxy-url'], undefined);
+        assert.strictEqual(doc.clusters[1].cluster['proxy-url'], 'http://prod-proxy:3128');
+        assert.strictEqual(parseKubeconfig(bypass).contexts[0].skipProxy, true);
+        assert.deepStrictEqual(proxyBypassEnv(bypass, 'dev-cluster', { NO_PROXY: 'localhost', no_proxy: 'internal' }), {
+            NO_PROXY: 'localhost,dev.example', no_proxy: 'internal,dev.example',
+        });
+        assert.deepStrictEqual(proxyBypassEnv(bypass, 'prod-cluster', {}), {});
+        const restored = yaml.load(setSkipProxyForContext(bypass, 'dev-cluster', false)) as any;
+        assert.strictEqual(restored.clusters[0].cluster['proxy-url'], 'http://proxy.example:3128');
+        assert.strictEqual(parseKubeconfig(setSkipProxyForContext(bypass, 'dev-cluster', false)).contexts[0].skipProxy, false);
+    });
+
+    test('proxy bypass rejects invalid servers and conflicting proxy changes', () => {
+        const invalid = `${VALID_SINGLE}\nclusters:\n- name: dev\n  cluster: {server: invalid}\n`;
+        assert.throws(() => setSkipProxyForContext(invalid, 'dev-cluster', true));
+        const config = `${VALID_SINGLE}\nclusters:\n- name: dev\n  cluster: {server: 'https://dev.example', proxy-url: 'http://proxy:3128'}\n`;
+        const bypass = yaml.load(setSkipProxyForContext(config, 'dev-cluster', true)) as any;
+        bypass.clusters[0].cluster['proxy-url'] = 'http://other:3128';
+        const changed = yaml.dump(bypass);
+        assert.throws(() => proxyBypassEnv(changed, 'dev-cluster', {}));
+        assert.throws(() => setSkipProxyForContext(changed, 'dev-cluster', false));
+    });
     test('TLS toggle affects only the selected cluster and restores its CA', () => {
         const config = `${VALID_MULTI}\nclusters:\n- name: dev\n  cluster:\n    server: https://dev\n    certificate-authority-data: Y2E=\n- name: prod\n  cluster:\n    server: https://prod\n    certificate-authority: /ca.pem\n`;
         const insecure = setSkipTlsForContext(config, 'dev-cluster', true);

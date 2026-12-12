@@ -9,6 +9,7 @@ import { ensureClusterExecTrusted } from '../execTrust';
 import { registerGuardedCommand } from '../commandGuard';
 import { pickNamespace } from './namespaceBrowser';
 import { t } from '../i18n';
+import { proxyBypassEnv } from '../kubeconfigParser';
 
 /**
  * Every kubectl port-forward opens a listening port that VS Code Remote-SSH auto-forwards
@@ -76,7 +77,7 @@ class PortForwardManager {
         log.info(`[port-forward] spawning: kubectl ${args.join(' ')} (cluster="${cluster.name}")`);
 
         const child = spawn('kubectl', args, {
-            env: { ...process.env, KUBECONFIG: kubeconfigPath },
+            env: { ...process.env, ...proxyBypassEnv(cluster.kubeconfigData, cluster.activeContext), KUBECONFIG: kubeconfigPath },
             stdio: ['ignore', 'pipe', 'pipe'],
             shell: false,
         });

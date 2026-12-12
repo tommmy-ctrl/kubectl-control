@@ -3,6 +3,7 @@ import * as crypto from 'node:crypto';
 import { ClusterStore, ClusterProfile } from '../store';
 import { ClusterTreeItem } from '../treeDataProvider';
 import { execWithKubeconfig, createPersistentKubeconfig, isSafeContextName } from '../kubectlExec';
+import { proxyBypassEnv } from '../kubeconfigParser';
 import { log } from '../logger';
 import { t } from '../i18n';
 import { ensureClusterExecTrusted } from '../execTrust';
@@ -304,6 +305,7 @@ async function openPodLogs(
     const terminal = vscode.window.createTerminal({
         name: `📜 ${podName} (${cluster.name})`,
         env: {
+            ...proxyBypassEnv(cluster.kubeconfigData, cluster.activeContext),
             // eslint-disable-next-line @typescript-eslint/naming-convention
             KUBECONFIG: kubeconfigPath,
         },
@@ -375,6 +377,7 @@ async function openPodShell(
     const terminal = vscode.window.createTerminal({
         name: `⌨ ${podName} (${cluster.name})`,
         env: {
+            ...proxyBypassEnv(cluster.kubeconfigData, cluster.activeContext),
             // eslint-disable-next-line @typescript-eslint/naming-convention
             KUBECONFIG: kubeconfigPath,
         },

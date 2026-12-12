@@ -9,6 +9,7 @@ A VS Code extension for managing multiple Kubernetes clusters with isolated kube
 - Load kubeconfig directly from the filesystem (📂 Load button)
 - Automatic validation and context detection while typing
 - Select a specific context when a kubeconfig contains multiple contexts
+- Optionally bypass configured and environment proxies for a selected cluster server. The setting is shared by contexts using that cluster, and existing explicit kubeconfig proxy URLs are restored when it is disabled. The exception applies to extension-managed commands and terminals; changing it re-serializes the kubeconfig and removes YAML comments.
 - Namespace is automatically extracted from the active context
 
 ### Cluster Terminal

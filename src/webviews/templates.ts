@@ -605,6 +605,11 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
             <span class="field-hint">${wt(lang, 'Insecure: the server identity will not be verified. Applies to the selected cluster and all contexts that use it.')}</span>
         </div>
 
+        <div class="field-group">
+            <label class="checkbox-inline"><input type="checkbox" id="skipProxy" disabled><span>${wt(lang, 'Bypass proxy for this cluster')}</span></label>
+            <span class="field-hint">${wt(lang, 'Connect directly to this cluster server. Other contexts using this cluster share this setting.')}</span>
+        </div>
+
         <div class="btn-row">
             <button type="submit" class="btn-primary" id="submitBtn">${wt(lang, 'Save Connection')}</button>
             <button type="button" class="btn-ghost" id="cancelBtn" style="display:none">${wt(lang, 'Cancel')}</button>
@@ -626,6 +631,7 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
         const contextGroup = document.getElementById('contextGroup');
         const contextSelect= document.getElementById('contextSelect');
         const skipTlsVerify = document.getElementById('skipTlsVerify');
+        const skipProxy = document.getElementById('skipProxy');
         const namespaceHint= document.getElementById('namespaceHint');
         const validationMsg= document.getElementById('validationMsg');
         const submitBtn    = document.getElementById('submitBtn');
@@ -637,6 +643,7 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
         let parseTimer = null;
         let contexts = [];
         let tlsChanged = false;
+        let proxyChanged = false;
         let preferredContext = '';
 
         // ── Helpers ──────────────────────────────────────────────────────────
@@ -673,8 +680,11 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
             namespaceHint.textContent = selected ? ${JSON.stringify(nsPrefix)} + (selected.namespace || ${JSON.stringify(wt(lang, 'default'))}) : '';
             skipTlsVerify.checked = !!selected?.skipTlsVerify;
             tlsChanged = false;
+            skipProxy.checked = !!selected?.skipProxy;
+            proxyChanged = false;
         }
         skipTlsVerify.addEventListener('change', () => { tlsChanged = true; });
+        skipProxy.addEventListener('change', () => { proxyChanged = true; });
 
         // ── Prompt colour toggle ─────────────────────────────────────────────
 
@@ -688,6 +698,8 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
             clearTimeout(parseTimer);
             skipTlsVerify.disabled = true;
             tlsChanged = false;
+            skipProxy.disabled = true;
+            proxyChanged = false;
             parseTimer = setTimeout(() => {
                 const yaml = kubeconfigEl.value.trim();
                 if (yaml) { vscode.postMessage({ command: 'parseKubeconfig', yaml }); }
@@ -741,6 +753,7 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
             showValidation('', '');
             contextGroup.style.display = 'none';
             skipTlsVerify.checked = false; tlsChanged = false;
+            skipProxy.checked = false; skipProxy.disabled = true; proxyChanged = false;
             skipTlsVerify.disabled = true; preferredContext = ''; contexts = []; contextSelect.innerHTML = '';
         }
 
@@ -760,6 +773,8 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
                 promptColor:   promptColorEnabled.checked ? promptColor.value : '',
                 tlsChanged:    tlsChanged ? 'true' : '',
                 skipTlsVerify: String(skipTlsVerify.checked),
+                proxyChanged: proxyChanged ? 'true' : '',
+                skipProxy: String(skipProxy.checked),
             };
             vscode.postMessage(editId.value
                 ? { command: 'updateCluster', id: editId.value, ...payload }
@@ -787,6 +802,7 @@ export function formHtml(nonce: string, cspSource: string, version: string, lang
                     updateContextSelect(r.contexts, preferredContext || r.currentContext);
                     preferredContext = '';
                     skipTlsVerify.disabled = r.contexts.length === 0;
+                    skipProxy.disabled = r.contexts.length === 0;
                 }
             }
             if (msg.command === 'kubeconfigFileLoaded') {

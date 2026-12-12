@@ -6,6 +6,7 @@ export interface KubeconfigContext {
     cluster: string;
     namespace: string;
     skipTlsVerify: boolean;
+    skipProxy: boolean;
 }
 
 export interface ParseResult {
@@ -62,11 +63,63 @@ export function parseKubeconfig(yaml: string): ParseResult {
                 : 'default';
             const entry = rawClusters.find((c: any) => c?.name === cluster);
             const skipTlsVerify = entry?.cluster?.['insecure-skip-tls-verify'] === true;
-            return { name, cluster, namespace, skipTlsVerify };
+            const skipProxy = entry?.cluster?.extensions?.some((e: any) => e?.name === PROXY_BYPASS_EXTENSION) === true;
+            return { name, cluster, namespace, skipTlsVerify, skipProxy };
         })
         .filter(c => c.name !== '');
 
     return { valid: true, contexts, currentContext };
+}
+
+const PROXY_BYPASS_EXTENSION = 'kubectl-control-proxy-bypass';
+
+function clusterForContext(root: any, contextName?: string): any {
+    if (!root || typeof root !== 'object' || root.kind !== 'Config') { throw new Error('Invalid kubeconfig'); }
+    const contexts = Array.isArray(root.contexts) ? root.contexts : [];
+    const context = contexts.find((c: any) => c?.name === (contextName || root['current-context']));
+    const clusters = Array.isArray(root.clusters) ? root.clusters : [];
+    const cluster = clusters.find((c: any) => c?.name === context?.context?.cluster)?.cluster;
+    if (!cluster || typeof cluster !== 'object') { throw new Error('Selected context or cluster not found'); }
+    return cluster;
+}
+
+/** Store the choice with the cluster and preserve an explicit proxy-url for restoration. */
+export function setSkipProxyForContext(yaml: string, contextName: string | undefined, enabled: boolean): string {
+    const root = jsYaml.load(yaml);
+    const cluster = clusterForContext(root, contextName);
+    const extensions = Array.isArray(cluster.extensions) ? cluster.extensions : [];
+    const marker = extensions.find((e: any) => e?.name === PROXY_BYPASS_EXTENSION);
+    if (enabled && !marker) {
+        // Validate now so a saved bypass never silently falls back to a proxy.
+        if (!new URL(cluster.server).hostname) { throw new Error('Invalid cluster server URL'); }
+        const proxyUrl = cluster['proxy-url'];
+        extensions.push({ name: PROXY_BYPASS_EXTENSION, extension: proxyUrl === undefined ? {} : { 'proxy-url': proxyUrl } });
+        cluster.extensions = extensions;
+        delete cluster['proxy-url'];
+    } else if (!enabled && marker) {
+        const saved = marker.extension?.['proxy-url'];
+        if (saved !== undefined && cluster['proxy-url'] !== undefined && cluster['proxy-url'] !== saved) {
+            throw new Error('Proxy settings conflict with the saved proxy URL');
+        }
+        if (saved !== undefined) { cluster['proxy-url'] = saved; }
+        cluster.extensions = extensions.filter((e: any) => e?.name !== PROXY_BYPASS_EXTENSION);
+        if (!cluster.extensions.length) { delete cluster.extensions; }
+    }
+    return jsYaml.dump(root, { noRefs: true, lineWidth: -1 });
+}
+
+/** Environment overrides for the selected cluster; preserve existing exclusions. */
+export function proxyBypassEnv(yaml: string, contextName?: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+    let cluster: any;
+    try { cluster = clusterForContext(jsYaml.load(yaml), contextName); } catch { return {}; }
+    if (!Array.isArray(cluster.extensions) || !cluster.extensions.some((e: any) => e?.name === PROXY_BYPASS_EXTENSION)) { return {}; }
+    if (cluster['proxy-url']) { throw new Error('Proxy bypass conflicts with the configured proxy URL'); }
+    const host = new URL(cluster.server).hostname.replace(/^\[|\]$/g, '');
+    if (!host) { throw new Error('Invalid cluster server URL'); }
+    return {
+        NO_PROXY: [env.NO_PROXY || env.no_proxy, host].filter(Boolean).join(','),
+        no_proxy: [env.no_proxy || env.NO_PROXY, host].filter(Boolean).join(','),
+    };
 }
 
 /** Returns the namespace for the active context, or 'default' */
