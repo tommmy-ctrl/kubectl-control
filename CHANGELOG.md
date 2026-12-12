@@ -9,6 +9,13 @@ with `Z ≥ 1` and promote to the next unused `X.Y.0`, never to their own number
 published on the Marketplace's own Pre-Release channel (tag `vX.Y.Z-pre`, opt-in via
 "Switch to Pre-Release Version") — those entries say so explicitly.
 
+## [1.9.0] – 2026-12-12
+
+### Maintenance
+
+- Resolve ESLint warnings while preserving translation keys, external field names and environment variables.
+- Use explicit null and undefined checks when importing cluster profiles. No user action is required.
+
 ## [1.8.0] – 2026-12-12
 
 ### Added
