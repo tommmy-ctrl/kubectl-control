@@ -9,11 +9,15 @@ with `Z ≥ 1` and promote to the next unused `X.Y.0`, never to their own number
 published on the Marketplace's own Pre-Release channel (tag `vX.Y.Z-pre`, opt-in via
 "Switch to Pre-Release Version") — those entries say so explicitly.
 
-## [Unreleased]
+## [1.8.0] – 2026-12-12
 
 ### Added
 - Per-cluster proxy bypass for extension-managed commands and terminals; explicit proxy
   URLs are restored when disabled. Switching the option re-serializes kubeconfig YAML.
+
+### Changed
+- Updated runtime and build dependencies, including js-yaml 5.6 and glob 15.
+- Updated Mocha's indirect glob and minimatch dependencies to address audit findings.
 
 ## [1.7.0] – 2026-12-11
 
