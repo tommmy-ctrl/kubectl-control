@@ -60,10 +60,11 @@ function sanitizeImportedCluster(cluster: ClusterProfile): ClusterProfile | null
     if (!cluster.id || !cluster.name || !cluster.kubeconfigData) { return null; }
 
     const name = String(cluster.name).slice(0, MAX_STRING_LEN);
-    const group = cluster.group == null ? undefined : String(cluster.group).slice(0, MAX_STRING_LEN);
+    const group = cluster.group === null || cluster.group === undefined
+        ? undefined : String(cluster.group).slice(0, MAX_STRING_LEN);
 
     let activeContext: string | undefined;
-    if (cluster.activeContext != null) {
+    if (cluster.activeContext !== null && cluster.activeContext !== undefined) {
         const valid = CONTEXT_REGEX.test(cluster.activeContext);
         if (valid) {
             activeContext = cluster.activeContext;
@@ -73,7 +74,7 @@ function sanitizeImportedCluster(cluster: ClusterProfile): ClusterProfile | null
     }
 
     let shell: ShellType | undefined;
-    if (cluster.shell != null) {
+    if (cluster.shell !== null && cluster.shell !== undefined) {
         const valid = (ALLOWED_SHELLS as string[]).includes(cluster.shell);
         if (valid) {
             shell = cluster.shell;
@@ -83,7 +84,7 @@ function sanitizeImportedCluster(cluster: ClusterProfile): ClusterProfile | null
     }
 
     let promptColor: string | undefined;
-    if (cluster.promptColor != null) {
+    if (cluster.promptColor !== null && cluster.promptColor !== undefined) {
         if (PROMPT_COLOR_REGEX.test(cluster.promptColor)) {
             promptColor = cluster.promptColor;
         } else if (cluster.promptColor) {

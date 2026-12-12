@@ -1,6 +1,5 @@
 import * as path from 'node:path';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const Mocha = require('mocha') as typeof import('mocha');
+import Mocha = require('mocha');
 import { glob } from 'glob';
 
 export async function run(): Promise<void> {

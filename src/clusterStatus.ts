@@ -110,7 +110,7 @@ export class ClusterStatusService implements vscode.Disposable {
     /** Clusters whose API server does not support `auth whoami` — go straight to cluster-info. */
     private readonly _useClusterInfo = new Set<string>();
     /** Persisted so a window reload / SSH reconnect does not spawn the failing `auth whoami` again. */
-    private static readonly USE_CLUSTER_INFO_KEY = 'kubectl-control.useClusterInfo';
+    private static readonly useClusterInfoKey = 'kubectl-control.useClusterInfo';
 
     private _initialTimer?: ReturnType<typeof setTimeout>;
     private _fireTimer?: ReturnType<typeof setTimeout>;
@@ -126,7 +126,7 @@ export class ClusterStatusService implements vscode.Disposable {
         private readonly isLocked: () => Promise<boolean> = async () => false,
         private readonly globalState?: vscode.Memento,
     ) {
-        for (const id of globalState?.get<string[]>(ClusterStatusService.USE_CLUSTER_INFO_KEY, []) ?? []) {
+        for (const id of globalState?.get<string[]>(ClusterStatusService.useClusterInfoKey, []) ?? []) {
             this._useClusterInfo.add(id);
         }
         // Startup check: delayed with jitter and only for the focused window. Several
@@ -327,7 +327,7 @@ export class ClusterStatusService implements vscode.Disposable {
                 // Cluster may not support SelfSubjectReview — remember and use the classic check.
                 log.info(`Cluster "${name}": auth whoami unsupported, using cluster-info for status checks`);
                 this._useClusterInfo.add(id);
-                void this.globalState?.update(ClusterStatusService.USE_CLUSTER_INFO_KEY, [...this._useClusterInfo]);
+                void this.globalState?.update(ClusterStatusService.useClusterInfoKey, [...this._useClusterInfo]);
                 return this._clusterInfoStatus(kubeconfigData, context);
             }
 
